@@ -1,0 +1,21 @@
+#pragma once
+
+#ifndef RGB_STATES_MAX_TOKENS
+#    define RGB_STATES_MAX_TOKENS 16
+#endif
+
+#ifndef RGB_STATES_TICK_MS
+#    define RGB_STATES_TICK_MS 20
+#endif
+
+#ifndef RGB_STATES_DEFAULT_FLASH_MS
+#    define RGB_STATES_DEFAULT_FLASH_MS 120
+#endif
+
+#ifndef RGB_STATES_DEFAULT_BLINK_ON_MS
+#    define RGB_STATES_DEFAULT_BLINK_ON_MS 80
+#endif
+
+#ifndef RGB_STATES_DEFAULT_BLINK_OFF_MS
+#    define RGB_STATES_DEFAULT_BLINK_OFF_MS 120
+#endif
