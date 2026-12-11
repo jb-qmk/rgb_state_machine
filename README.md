@@ -1,474 +1,362 @@
-# rgb_state_machine — specyfikacja dla agenta implementującego
+# RGB State Machine
 
-**Status:** ustalenia projektowe do implementacji QMK Community Module. Nie jest to opis istniejącej implementacji ani
-zatwierdzona sygnatura publicznego API.
+**Light up the keys that matter. Leave the rest of the animation alone.**
 
-## 1. Cel i kontekst
+A QMK Community Module that lets firmware features signal their state on individual keys of an RGB Matrix keyboard, as
+an overlay on top of whatever RGB effect is running.
 
-Jest pusty (zawiera `README.md` - ten plik) QMK Community Module `rgb_state_machine` do funkcyjnej sygnalizacji za
-pomocą RGB LED-ów
-klawiatury. Moduł ma umożliwiać wielu niezależnym klientom sterowanie grupami klawiszy, w tym animowanie ich kolorów w
-czasie, jako nakładka na naturalny efekt QMK RGB Matrix.
+Which key is Enter while chat mode is active? Where are the mouse buttons on this layer? Which key did I just press
+while recording a macro? Each of those is one indication. With RGB State Machine, each indication gets its own token:
+it names the keys it cares about, picks a colour or a colour animation, and is switched on, off, flashed or blinked
+independently of all the others.
 
-Projekt jest koncepcyjnie spokrewniony z `led_state_machine`, ale nie jest jego rozszerzeniem ani jego zależnością.
-Wspólna jest idea tokenów reprezentujących niezależne wskazania. Różnice: kolor, grupy LED-ów, dynamiczne rozwiązywanie
-keycodes, relacja many-to-many oraz transparentność zamiast binarnego sterowania GPIO.
+Keys that no indication is using keep showing the normal RGB Matrix effect.
 
-Repozytoria odniesienia:
+## Key features
 
-- https://github.com/jb-qmk/rgb_state_machine - tu ma się znaleźć kod `rgb_state_machine`
-- https://github.com/jb-qmk — organizacja, docelowy właściciel modułu.
-- https://github.com/jb-qmk/qmk — External Userspace i External Overlay, branch `main`, środowisko integracyjne.
-- https://github.com/jb-qmk/led_state_machine — wzorzec token-based API i niezależnych wskazań.
-- https://github.com/qmk/qmk_firmware — aktualny upstream, jedyne źródło prawdy dla API QMK.
+- **Token-based API** — allocate an indication once, control it whenever needed.
+- **Keys selected by keycode** — the module finds every key that currently produces the keycode, on the layers that
+  are active right now, and follows layer changes.
+- **Keys selected by position** — for indications tied to a physical key, such as a battery gauge or "the key I just
+  pressed".
+- **Transparent overlay** — an indication that is off draws nothing. Black is a colour; off is not black.
+- **Independent indications** — several tokens may share a key without knowing about each other.
+- **Colour animations** — a list of HSV points, interpolated over time: constant colours, fades, pulses, hue sweeps.
+- **Follows the keyboard brightness** — indications dim and brighten together with the backlight.
+- **No hardware knowledge** — positions and LEDs come from QMK; the module works with any RGB Matrix keyboard.
 
-Czysty upstream QMK jest tu (filesystem) `../qmk_firmware` . Nie modyfikować `qmk_firmware`; własny kod pozostaje w
-niezależnym module oraz w userspace. Moduł nie zna konkretnej klawiatury, keymapy użytkownika ani innych Community
-Modules.
+## How it works
 
-## Słownik: wszędzie gdzie jest mowa o LEDach - jest mowa o klawiszach podświetlonych przez "RGB Matrix"
+```
+ Operations on a token:
+ - on
+ - off
+ - flash: once, then off
+ - blink: n pulses, then off
 
-## 2. Ustalenia obowiązujące
+ token: chat mode ----> [ visibility ] [ animation ] ----> keys producing KC_ENT ------+
+                                                                                       |
+ token: mouse keys ---> [ visibility ] [ animation ] ----> keys producing MS_BTN1.. ---+---> overlay
+                                                                                       |        |
+ token: key press ----> [ visibility ] [ animation ] ----> one physical key -----------+        v
+                                                                                        RGB Matrix effect
+```
 
-## Sandbox:
+Every token is an independent state machine with two orthogonal parts:
 
-Założenia:
+- **visibility** decides *whether* the token draws: steadily, for one flash, for a number of blinks, or not at all;
+- the **animation** decides *which colour* it draws while it is visible.
 
-- layout klawiatury jest statyczny. Nie ma VIA, nie ma "Dynamic Layers",
-- można część obliczeń wykonać wcześnie, żeby ich nie powtarzać po każdej zmianie stanu
-- czyli można zmapować keycode+layers dość wcześnie
+On every RGB Matrix frame the module draws the visible tokens over the frame the effect has just rendered. A token that
+is off, or in the dark phase of a blink, does not touch its keys at all.
 
-### use case 1
+### Transparency
 
-W kodzie `users/jbanaszczyk/jbanaszczyk.c` jest fragment kodu `rgb_matrix_indicators_user`.
+At any moment a token either provides a colour or provides nothing.
 
-- Ten kod trzeba zastąpić przez `rgb_state_machine`
-- Gdzieś w jakimś `init` trzeba wygenerować token dla "chat_mode_notification"
-- Trzeba przypisać token do keycode `KC_ENTER`. Chyba może być w czasie inicjalizacji, albo oddzielne wywołanie API
-- Ten token jest używany do wskazania stanu "chat mode"
-- Może być więcej klawiszy zmapowanych do `KC_ENTER`
-- Ten konkretny token / klawisz ma świecić gdy: `chat_mode_is_active` dla klawiszy `KC_ENTER` w aktualnej warstwie
-  `get_active_layer()`.
-- Jeśli nie ma żadnego klawisza zmapowanego do `KC_ENTER` w aktualnej warstwie `get_active_layer()`, to token nie ma
-  świecić (nie świeci == transparentny, będzie później)
-- Oczywiście integracja `chat_mode_is_active` będzie w userspace (albo w module `chat_mode`), oczywiście nie w module
-  `rgb_state_machine`.
+`(0, 0, 0)` is a valid colour: a visible token whose animation reaches V = 0 paints its keys black. A token that is off
+paints nothing, and its keys show the RGB Matrix effect, or another token.
 
-### use case 2
+The module never clears the background and never restores colours itself.
 
-Tego kodu jeszcze nie ma, się napisze.
+### Several tokens on one key
 
-W layer `LAYER_RALT` są klawisze odpowiedzialne za mysz: `MS_BTN2`, `MS_BTN3`, `RA_DRAG_ENT` i inne. Chodzi o to, żeby
-RGB je podświetlało, jeśli jest aktywna `LAYER_RALT`
+Tokens and keys are many-to-many: one token may cover many keys, and one key may be covered by many tokens.
 
-- Gdzieś w jakimś `init` trzeba wygenerować token dla "mouse_notification"
-- Trzeba przypisać token do keycodes `MS_BTN2`, `MS_BTN3`, `RA_DRAG_ENT`, ..., jakaś lista
-- jeśli aktualna warstwa ma któreś ze wskazanych klawiszy - mają świecić.
-- można to potraktować jako wiele tokenów, każdy token == jeden LED, ale wolę jakąś grupę/listę
+When several visible tokens cover the same key, **the token allocated last wins**. Colours are not mixed. The decision
+is made per key, so a token that loses one key keeps all its other keys.
 
-### use case 3
+| Token A (allocated first) | Token B (allocated later) | The shared key shows |
+|---------------------------|---------------------------|----------------------|
+| off                       | off                       | RGB Matrix effect    |
+| colour A                  | off                       | colour A             |
+| off                       | colour B                  | colour B             |
+| colour A                  | colour B                  | colour B             |
+| black                     | off                       | black                |
+| blink, dark phase         | colour B                  | colour B             |
+| colour A                  | blink, dark phase         | colour A             |
 
-Tego kodu jeszcze nie ma, się napisze.
+## Installation
 
-Wskaźnik baterii. Niech będzie, że na cztery LEDy.
+Requires QMK with Community Modules (API 1.1.0 or newer) and RGB Matrix enabled on the keyboard.
 
-- Odpowiedzialnością programisty jest wskazanie: które to są. pobiera cztery tokeny
-- tutaj przypisanie nie jest do keycode, a do jakiegoś fizycznego klawisza `g_led_config.matrix_co[row][col];`
-- Program mapuje sobie jakiś keycode `SHOW_BATTERY`, wybiera który token ma się aktywować i niezależnie od warstwy - ma
-  się zaświecić
-- Oczywiście - logika jest gdzieś w userspace, rgb_state_machine ma dać API do realizacji
-- Tutaj nie ma "aktualnej warstwy", bo `[row][col]` - token jest przypisany do fizycznego klawisza, nie do keycode
-- Jest potencjał na wiele LEDów, ale chyba nie ma co robić overcoding, w tym trybie wystarczy jeden token == jeden LED
+Add the module to your QMK firmware repository or External Userspace:
 
-### use case 4
+```bash
+git submodule add https://github.com/jb-qmk/rgb_state_machine.git modules/jbanaszczyk/rgb_state_machine
+```
 
-Krótkie podświetlanie klawiszy w czasie nagrywania makra
+Enable it in `keyboard.json`, `info.json` or `keymap.json`:
 
-- jedne token, zmienny LED.
-- user wciska klawisz, jego współrzędne są w event, z event wyciągamy `[row][col]` i świecimy
-- Zmienny LED można potraktować jako tryb specjalny - że tylko jeden klawisz.
-- Jest potencjał na więcej LEDów - jakaś heatmapa, albo animacja, że jasno świeci wciśnięty, a sąsiednie słabiej, sam
-  nie wiem. To by wymagała jakiegoś callbacka, żeby z `[row][col]` wyliczać sąsiadów, a tych sąsiadów na brzegach może
-  nie być, albo - czy kursor jest sąsiadem shifta, skoro między nimi jest odstęp, więc chyba nie
+```json
+{
+  "modules": [
+    "jbanaszczyk/rgb_state_machine"
+  ]
+}
+```
 
-### 2.1. Token jako podstawowa jednostka API
+There is nothing to initialise. Allocate tokens, for example in `keyboard_post_init_user()`, and start using them.
 
-Koncepcyjnie podobne do tokenów w `led_state_machine`
+## Usage
 
-Publiczne operacje zmieniające stan wskazania adresowane są przez token, nie przez keycode ani LED index. Token
-identyfikuje jedną niezależną state machine. Klient alokuje token, definiuje jego cele i następnie steruje jego stanem.
+### Step 1: Describe the colour
 
-Własności tokenu:
+An animation is a list of HSV points and a period:
 
-- selektor lub zbiór selektorów klawiszy;
-- binding mode;
-- stan widoczności i jego parametry czasowe;
-- definicja koloru lub animacji kolorystycznej;
-- stan wykonania animacji;
-- rozwiązany zbiór fizycznych LED-ów, jeżeli implementacja wykorzystuje cache.
-- tokeny są immutable, nie przewiduje się kasowania tokenów, zwalniania tokenów itp. Token raz przydzielony jest aktywny
-  przez cały lifetime klawiatury
-- maksymalna liczba tokenów ustalony na etapie kompilacji przez `#define`
+```c
+#include "rgb_state_machine.h"
 
-Token nie reprezentuje konkretnego LED-a. Może w danej chwili kontrolować zero, jeden lub wiele LED-ów (do dyskusji, jak
-będzie mowa o grupach LEDów). Brak aktualnego dopasowania nie jest błędem alokacji i sam w sobie nie dezaktywuje tokenu
-(nie sądzę, żeby taka sytuacja mogła zajść).
+RGB_STATES_ANIMATION(chat_green, 0, {HSV_GREEN});
+RGB_STATES_ANIMATION(warning, 1000, {HSV_YELLOW}, {HSV_RED});
+```
 
-Relacja token–LED jest many-to-many:
+The first one is a constant green. The second one moves between yellow and red; see [Animations](#animations).
 
-- jeden token może kontrolować grupę funkcyjną klawiszy;
-- jeden LED może być celem wielu tokenów;
-- zbiór LED-ów może się zmieniać wraz ze zmianą warstw lub selektora;
-- konflikt dotyczący jednego LED-a nie może pozbawiać tokenu kontroli nad pozostałymi LED-ami.
+### Step 2: Allocate a token
 
-W istniejącym `led_state_machine` tokeny są alokowane raz, mają wartość NONE i nie są zwalniane.
+A token selects its keys either by keycode or by position.
 
-- `led_state_machine` jest to dobry punkt wyjścia dla nowego API; chyba ten pomysł trzeba zachować.
-- Nie przenosić automatycznie mechanizmu reserved slots (w `led_state_machine` było kilka fizycznych LEDów, tutaj mamy
-  jedną pulę wszystkich klawisz i jedną RGB_MATRIX)
+**By keycode.** The token covers every key that currently produces one of the listed keycodes:
 
-### 2.2. Keycode jako podstawowy sposób definiowania celów
+```c
+RGB_STATES_KEYCODES(chat_keys, KC_ENT);
+RGB_STATES_KEYCODES(mouse_keys, MS_BTN1, MS_BTN2, MS_BTN3, MS_UP, MS_DOWN, MS_LEFT, MS_RGHT);
 
-Podstawą selektora jest pełny 16-bitowy keycode QMK. Moduł sam odnajduje wszystkie fizyczne pozycje, którym odpowiada
-dany keycode, i wszystkie wynikające z nich LED-y.
+static rgb_states_token_t chat_token;
+static rgb_states_token_t mouse_token;
 
-Obsługiwane przypadki:
+void keyboard_post_init_user(void) {
+    chat_token  = rgb_states_allocate_keycodes(&chat_keys, &chat_green);
+    mouse_token = rgb_states_allocate_keycodes(&mouse_keys, &warning);
+}
+```
 
-- pojedynczy keycode, np. `KC_ENT`;
-    - jawna kolekcja keycodes, np. {`MS_BTN2`, `MS_BTN3`, `RA_DRAG_ENT`}, albo {`RM_NEXT`, `RM_PREV`, `RM_HUEU`,
-      `RM_HUED`};
-- pomocnicze adresowanie fizyczną pozycją `(row, col)` / `keypos_t` oraz pozycją z `keyrecord_t` (`record->event.key`).
+**By position.** The token covers one physical key, whatever the layers are doing:
 
-Kilka wystąpień tego samego keycode oznacza podświetlenie wszystkich dopasowanych klawiszy. Nakładające się selektory
-nie powinny powodować wielokrotnej obsługi tego samego LED-a w obrębie jednego tokenu.
+```c
+static rgb_states_token_t battery_token;
 
-### 2.3. Binding mode
+void keyboard_post_init_user(void) {
+    battery_token = rgb_states_allocate_position((keypos_t){.row = 0, .col = 1}, &chat_green);
+}
+```
 
-Tryb przypisania określany podczas inicjalizacji/alokacji tokenu. Dwa tryby:
+`RGB_STATES_ANIMATION` and `RGB_STATES_KEYCODES` define `static const` objects and count their elements themselves. The
+module keeps pointers to them, so they must exist for the whole lifetime of the firmware; defining them at file scope
+with these macros guarantees that. Do not mark them `PROGMEM`.
 
-**FIXED:** cele są związane z fizycznymi pozycjami na klawiaturze. Selektor keycodes zostaje rozwiązany w określonym
-kontekście keymapy, po czym wynik jest niezależny od późniejszych zmian warstw. Dla selektora keycodes trzeba
-jednoznacznie określić warstwę źródłową lub inny kontekst początkowego rozwiązywania. Fizyczna pozycja jest naturalnie
-stała.
+Tokens are allocated once and never released. If allocation fails, it returns `RGB_STATES_TOKEN_NONE`; every operation
+on that token does nothing, so the caller does not need to check, and may check if it has a fallback.
 
-**ACTIVE_LAYER:** cele odpowiadają aktualnie obowiązującym keycodes. Przy zmianie aktywnych warstw token może uzyskać
-nowe LED-y lub stracić dotychczasowe. Nie musi przy tym zmieniać swojego stanu czasowego.
+Allocation fails when:
 
-Rekomendowana semantyka ACTIVE_LAYER to efektywna keymapa QMK: pełny stos `layer_state` i `default_layer_state`, wraz z
-obsługą `KC_TRNS`. `KC_NO` nie jest transparentny.
+- all `RGB_STATES_MAX_TOKENS` tokens are taken;
+- the keycode list is missing or empty;
+- the animation is missing or has no points.
 
-Nie dekodować automatycznie tap-hold, mod-tap ani layer-tap do podstawowego keycode: selekcja pełnego keycode jest
-wystarczająca.
+### Step 3: Control the token
 
-### Result value
+| Operation                                            | Effect                                                 |
+|------------------------------------------------------|--------------------------------------------------------|
+| `rgb_states_on(token)`                               | Show steadily.                                         |
+| `rgb_states_off(token)`                              | Show nothing.                                          |
+| `rgb_states_flash(token)`                            | Show once for the default duration, then nothing.      |
+| `rgb_states_flash_with(token, duration_ms)`          | Show once for a custom duration, then nothing.         |
+| `rgb_states_blink(token, count)`                     | Show `count` times using default timing, then nothing. |
+| `rgb_states_blink_with(token, count, on_ms, off_ms)` | Show `count` times using custom timing, then nothing.  |
+| `rgb_states_set_position(token, position)`           | Move a position token to another key.                  |
 
-Jeśli allokacja tokenu się nie powiedzie, trzeba zwrócić konkretną wartość. Dzięki temu caller będzie mógł
-zaimplementować jakiś fallback na fizyczne LEDy, sam fallback jest out of scope.
+All durations are in milliseconds.
 
-## 3. Kontrakt renderowania i arbitraż
+- Each operation replaces the previous operation on that token and affects no other token.
+- `rgb_states_on()` on a token that is already on changes nothing, so it is safe to call it repeatedly while a state
+  lasts; the animation keeps running.
+- Flash and blink always start from the beginning, also when called during a flash or blink.
+- A `count` of 0 means 1. A duration of 0 means 1 ms.
+- There is no endless blink. Blinking is a reaction to an event; use `rgb_states_on()` with a looping animation for a
+  state that lasts.
+- `rgb_states_set_position()` does nothing on a keycode token. A position outside the matrix, or a key without an LED,
+  is not an error: the token simply draws nothing.
 
-### 3.1. Transparentność nie jest kolorem
+### Example: an ongoing state
 
-To najważniejsze wymaganie modułu.
+```c
+void housekeeping_task_user(void) {
+    if (chat_mode_is_active()) {
+        rgb_states_on(chat_token);
+    } else {
+        rgb_states_off(chat_token);
+    }
+}
+```
 
-W dowolnym momencie token może:
+### Example: flash the key that was pressed
 
-- dostarczyć kolor RGB do wyrenderowania;
-- nie dostarczyć żadnego koloru (transparentność, brak nadpisania).
+One position token, moved to the pressed key and flashed:
 
-`(0, 0, 0)` jest poprawnym, jawnym kolorem RGB. Nie jest synonimem OFF, braku efektu ani transparentności. Wewnętrzny
-wynik renderowania powinien oddzielać obecność koloru od jego wartości, np. przez status boolean i kolor.
+```c
+RGB_STATES_ANIMATION(key_press_green, 0, {HSV_GREEN});
+static rgb_states_token_t key_press_token;
 
-OFF nie renderuje niczego. Ciemna faza BLINK również nie renderuje niczego. Po zakończeniu FLASH token jest
-transparentny. Animacja z V=0 nadal dostarcza kolor, jeżeli token jest widoczny.
+void keyboard_post_init_user(void) {
+    key_press_token = rgb_states_allocate_position((keypos_t){0}, &key_press_green);
+}
 
-Jeżeli żaden token nie renderuje danego LED-a, LED pozostaje pod kontrolą naturalnego efektu RGB Matrix. Moduł nie ma
-kasować tła ani odtwarzać kolorów samodzielnie. Nie stosować `rgb_matrix_set_color_all(0, 0, 0)` jako mechanizmu
-fallbacku.
+bool pre_process_record_user(uint16_t keycode, keyrecord_t *record) {
+    if (record->event.pressed) {
+        rgb_states_set_position(key_press_token, record->event.key);
+        rgb_states_flash(key_press_token);
+    }
+    return true;
+}
+```
 
-### 3.2. Kolizje
+A position token covers one key at a time, so pressing the next key ends the flash on the previous one.
 
-- W `led_state_machine` arbitraż kilku tokenów na jednym fizycznym LED był realizowany przez `or`.
-- W `rgb_state_machine` taki `or` nie ma sensu - dla oka 'or' żółtego i niebieskiego do zielonego nie ma sensu, człowiek
-  tego nie sumuje. Tutaj wygrywa któryś, ale nie ma znaczenia, który. Nie ma co bawić się z priorytetem - wygrywa któryś
-  token, który nie generuje transparentnego.
+### Example: a gauge
 
-Arbitraż jest per LED, nie per token. Wystarczy
-deterministyczne rozstrzygnięcie, np. ostatni widoczny token w kolejności alokacji wygrywa. Dokładna kolejność jest
-decyzją implementacyjną, którą należy udokumentować.
+A gauge made of four keys is four position tokens, each with its own colour, switched on and off by the caller:
 
-| Token A                      | Token B     | Oczekiwany wynik dla wspólnego LED-a |
-|------------------------------|-------------|--------------------------------------|
-| Transparent                  | Transparent | Naturalna animacja QMK               |
-| Kolor A                      | Transparent | Kolor A                              |
-| Transparent                  | Kolor B     | Kolor B                              |
-| Kolor A                      | Kolor B     | Jeden z kolorów, deterministycznie   |
-| Jawne RGB(0,0,0)             | Transparent | RGB(0,0,0)                           |
-| BLINK w fazie transparentnej | Kolor B     | Kolor B                              |
+```c
+RGB_STATES_ANIMATION(gauge_red, 0, {HSV_RED});
+RGB_STATES_ANIMATION(gauge_green, 0, {HSV_GREEN});
 
-Nieaktywny token nigdy nie przeszkadza aktywnemu. Nie mieszać kolorów, nie stosować bitowego OR na składowych RGB. Nie
-ma potrzeby arbitrażu między modułem a dowolnym zewnętrznym hookiem indicators; kolejność takich hooków wynika z QMK i
-należy ją udokumentować.
+static rgb_states_token_t gauge[4];
 
-### Aktywacje tokenów
+void keyboard_post_init_user(void) {
+    gauge[0] = rgb_states_allocate_position((keypos_t){.row = 1, .col = 1}, &gauge_red);
+    gauge[1] = rgb_states_allocate_position((keypos_t){.row = 1, .col = 2}, &gauge_green);
+    gauge[2] = rgb_states_allocate_position((keypos_t){.row = 1, .col = 3}, &gauge_green);
+    gauge[3] = rgb_states_allocate_position((keypos_t){.row = 1, .col = 4}, &gauge_green);
+}
+```
 
-Chyba podobne do `led_state_machine`:
+## Selecting keys by keycode
 
-- `ON`
-- `OFF` - generuje transparentny
-- `BLINK` - generuje kolor przez jakiś czas, potem transparentny przez inny czas, loop N razy, potem transparentny
-- `FLASH` - generuje kolor przez jakiś czas, potem transparentny przez inny czas, once
-- Podobnie jak `led_state_machine` - nie definiujemy "endless", Jak się licznik przy blink skończy, to się skończy, to
-  nie jest nieskończona animacja, to jest reakcja na zdarzenia
+A keycode token follows the **effective keymap**: for every key the module asks QMK which layer is in effect at that
+position, taking the whole layer stack, the default layer and `KC_TRNS` into account, and compares the keycode found
+there with the token's list.
 
-## 4. Animacja koloru
+- If a keycode occurs at several positions, all of them are covered.
+- A key that falls through `KC_TRNS` to a lower layer counts with the keycode it falls through to.
+- `KC_NO` is not transparent: it blocks the layers below and matches nothing.
+- If no key produces any of the keycodes at the moment, the token covers nothing. This is normal and not an error; the
+  token keeps its visibility state and covers keys again as soon as the layers bring one back.
+- Listing the same keycode twice covers its keys once.
 
-Animacja może zachodzić wtedy, kiedy token świeci (w poprzednim punkcie to się nazywało "generuje kolor")
+The comparison uses the full 16-bit keycode. Tap-hold keys are not decoded: `LT(1, KC_ENT)` and `RSFT_T(KC_ENT)` are
+not `KC_ENT`. To cover such a key, list its full keycode. The same applies to custom keycodes that act as another key.
 
-Na generowanie koloru trzeba nałożyć animacje. Animacje mogą być immutable, to sprzyja pakowaniu ich do `PROGMEM`. Jak
-będę chcieć przełączać między (przykład) migającym żółtym i migającym czerwonym  
-to trzeba zdefiniować osobno dwa tokeny animacje migającą żółtą i osobno migającą czerwoną. i sobie będę przełączał między nimi.
+The keys are looked up again only when the layer state or the default layer state has changed, not on every frame. A
+change of layers is visible from the next frame.
 
-Rozdzielić dwa ortogonalne mechanizmy: **visibility state machine** i **color generator**. Nie utożsamiać stanu
-widoczności z jasnością.
+## Animations
 
-Animacja nie musi zachodzić. Na przykład - dla case "Krótkie podświetlanie klawiszy w czasie nagrywania makra" - całkiem
-niezłe jest  "podświetlanie na czerwono albo inny konkretny kolor".
+An animation is one or more HSV points. H, S and V are interpolated linearly between neighbouring points, all three at
+once, and the points are spread evenly in time. All keys of a token show the same colour at the same moment.
 
-Chyba dla każdej animacji trzeba określić "szybkość".
+How the list is played depends on the operation:
 
-### 4.1. Visibility
+| Operation       | Playback                                                                                         |
+|-----------------|--------------------------------------------------------------------------------------------------|
+| flash and blink | Every lit phase plays the list once, from the first point to the last, stretched over the phase. |
+| on              | The list loops. One loop takes `period_ms` and closes from the last point back to the first.     |
 
-Podstawowa semantyka operacji, inspirowana `led_state_machine`:
+`period_ms` is used by `rgb_states_on()` only. With a single point the colour is constant and the period does not
+matter. With several points and a period of 0, `rgb_states_on()` shows the first point.
 
-| Operacja | Semantyka                                                  |
-|----------|------------------------------------------------------------|
-| OFF      | Brak nadpisania                                            |
-| ON       | Ciągłe nadpisanie kolorem                                  |
-| FLASH    | Nadpisanie przez określony czas, następnie transparentność |
-| BLINK    | Naprzemienne nadpisanie i transparentność                  |
+```c
+RGB_STATES_ANIMATION(solid, 0, {HSV_GREEN});
+RGB_STATES_ANIMATION(fade_out, 0, {HSV_WHITE}, {0, 0, 0});
+RGB_STATES_ANIMATION(pulse, 1500, {HSV_RED}, {0, 255, 60});
+RGB_STATES_ANIMATION(sweep, 3000, {HSV_RED}, {HSV_GREEN}, {HSV_BLUE});
+```
 
-Parametry czasu i liczby powtórzeń powinny być dostępne bez tworzenia osobnego tokenu dla każdego błysku. Zachowanie
-przy przerwaniu lub ponownym uruchomieniu operacji i wartości graniczne wymagają jawnego kontraktu. Warto przyjrzeć się
-istniejącemu API `led_state_machine` przed zaprojektowaniem podpisów funkcji.
+- `fade_out` with `rgb_states_flash_with(token, 300)`: white, fading to black over 300 ms, then nothing.
+- `pulse` with `rgb_states_on(token)`: bright red, dim red and back, every 1.5 s.
+- `sweep` with `rgb_states_on(token)`: red, green, blue and back to red, every 3 s.
 
-### 4.2. Color generator: interpolowana paleta HSV
+The animation starts from its first point whenever the token is switched on, flashed or blinked. In a blink, every
+pulse starts from the first point again. A change of layers does not restart it.
 
-Inspiracja: [PaletteFx: Add more colors to your keyboard](https://getreuer.info/posts/keyboards/palettefx/index.html), sekcja "Make your own palettes"
+**Hue** is a circle of 256 steps and is interpolated along the shorter arc, across the 0/255 boundary if needed. When
+the two hues are exactly opposite (128 steps apart) the hue increases. A full turn cannot be described by two points;
+use at least three.
 
-Kolor nie musi być stały, a animacja nie musi dotyczyć wyłącznie V. H, S i V mogą zmieniać się równocześnie. Paleta jest
-uporządkowanym zbiorem punktów kontrolnych HSV, próbkowanych jako funkcja czasu. Interpolacja między nimi pozwala opisać
-m.in. stały kolor, przejścia kolorystyczne, pulsowanie, zmianę nasycenia i cykliczne animacje barwy.
+Timing is as fine as the RGB Matrix frame rate. Very short phases show only a frame or two of the animation.
 
-Proponowana reprezentacja pierwszej wersji: tablica standardowych QMK `hsv_t` o długości co najmniej 1. Jeden punkt
-oznacza stały kolor. Więcej punktów definiuje przebieg interpolowany. Nie narzucać 16 punktów kontrolnych ani kompresji
-składowych S/V.
+### Brightness
 
-Palety mogą być definiowane jako `static const` i przechowywane poza mutable state; zapewnić poprawny odczyt na
-wspieranych platformach QMK, również tam, gdzie dostęp do flasha różni się od RAM. Jeśli API przechowuje wskaźnik
-zamiast kopiować dane, jawnie udokumentować wymagany lifetime.
+The V of every colour is scaled by the current RGB Matrix brightness. Indications therefore dim together with the
+backlight, disappear when the brightness is 0 and come back with it, and never exceed the brightness limit of the
+keyboard. Modules that dim the keyboard when it is idle dim the indications too.
 
-Do ustalenia w projekcie API:
+## When nothing is drawn
 
-- okres przebiegu, jednorazowe odtworzenie i powtarzanie;
-- czy punkty są równomiernie rozłożone w czasie (rekomendacja na start: tak);
-- zachowanie na końcu palety i na granicy cyklu;
-- zachowanie fazy koloru w transparentnej części BLINK i po zmianie warstwy;
-- kierunek interpolacji H na cyklicznej osi 0–255 (rekomendacja: najkrótszy łuk; świadomie zdefiniować przypadek
-  odległości 128 i pełne obroty);
-- wpływ globalnej jasności RGB Matrix na funkcyjny kolor; nie omijać niejawnie limitu bezpieczeństwa jasności danej
-  klawiatury.
+The module draws from QMK's RGB Matrix indicator hook and never calls the LED driver itself. When QMK does not run the
+indicators, nothing is drawn: RGB Matrix switched off (`RM_TOGG`), the effect set to none, the keyboard suspended, or
+the RGB timeout reached. The module does not switch RGB Matrix on, and does not replace the effect with a black
+background.
 
-Liniowa interpolacja jest wystarczającym punktem wyjścia. Easing, ping-pong, dodatkowe funkcje czasowe lub przesunięcie
-fazy per LED mogą być rozszerzeniami, ale nie są jeszcze uzgodnionym zakresem pierwszej wersji. Rekomendowany prosty
-model: wspólny kolor i faza dla wszystkich LED-ów jednego tokenu. Wskaźnik baterii o różnych kolorach można złożyć z
-kilku tokenów.
+Time keeps running meanwhile. A flash or blink that ends while RGB Matrix is off is over and is not replayed later; a
+token that is on is still on when RGB Matrix comes back. Switching it off when its state ends is the caller's job.
 
-### 4.3. Matematyka i inspiracja
+## Order of drawing
 
-Użyć w razie potrzeby istniejącej w upstream QMK biblioteki `lib8tion`, np. operacji interpolacji i skalowania
-całkowitoliczbowego. Zweryfikować dokładne API, konfigurację i semantykę funkcji w aktualnym checkout. Własna
-implementacja palet i generatora, bez dodatkowych zależności. Nie ma potrzeby osobnego silnika floating-point ani
-ręcznego optymalizowania matematyki przed pomiarami.
+Within the module, tokens are drawn in the order of allocation, so the last one wins.
 
-Inspiracja: Pascal
-Getreuer, [PaletteFx: Add more colors to your keyboard](https://getreuer.info/posts/keyboards/palettefx/index.html),
-sekcje dotyczące palet i fixed-point math. W README dodać acknowledgement z linkiem. Zaczerpnąć wyłącznie pomysł
-interpolowanej palety; nie importować ani kopiować kodu, definicji palet czy API tego modułu. Nie dodawać zależności od
-PaletteFx i nie modyfikować go.
+Relative to other code, QMK calls the indicator hooks in this order: Community Modules in the order they are listed,
+then the keyboard, then the user. A hook that runs later can overwrite what this module has drawn. Note that QMK stops
+calling the remaining modules as soon as the indicator hook of one module returns `false`.
 
-## 5. Integracja z QMK
+`rgb_matrix_indicators_user()` and `rgb_matrix_indicators_advanced_user()` remain free for the user's own code.
 
-W pierwszej kolejności sprawdzić aktualną dokumentację Community Modules oraz źródła upstream. Moduł musi korzystać z
-własnego hooka Community Module, bez przejmowania globalnego `rgb_matrix_indicators_user()` klienta.
+## Configuration
 
-Kandydat: `rgb_matrix_indicators_advanced_<module>`; zwykły hook `rgb_matrix_indicators_<module>` również rozważyć,
-jeśli daje prostszy i poprawny model renderowania. Sprawdzić generowane hooki, ich dokładne sygnatury, kolejność
-względem naturalnego efektu i flushing. W wariancie advanced honorować przedział LED-ów i zapewnić spójność stanu
-czasowego przez wszystkie fragmenty klatki. Nie wywoływać drivera ani flush samodzielnie.
+| Option                            | Default | Meaning                                              |
+|-----------------------------------|---------|------------------------------------------------------|
+| `RGB_STATES_MAX_TOKENS`           | 16      | Maximum number of tokens                             |
+| `RGB_STATES_TICK_MS`              | 20      | How often timed tokens advance when nothing is drawn |
+| `RGB_STATES_DEFAULT_FLASH_MS`     | 120     | Duration of `rgb_states_flash()`                     |
+| `RGB_STATES_DEFAULT_BLINK_ON_MS`  | 80      | Lit phase of `rgb_states_blink()`                    |
+| `RGB_STATES_DEFAULT_BLINK_OFF_MS` | 120     | Dark phase of `rgb_states_blink()`                   |
 
-Przydatne API upstream:
+Tokens are allocated statically; the module does not use the heap. Each token stores one bit per LED of the keyboard
+plus its state. Measured on a Keychron K1 Version 6 (87 LEDs, ARM): 36 bytes of RAM per token, and the firmware image
+grew by about 1.5 KiB with the module and two indications in use.
 
-| API                                          | Cel                                                                                   |
-|----------------------------------------------|---------------------------------------------------------------------------------------|
-| `keymap_layer_count()`                       | Liczba dostępnych warstw                                                              |
-| `keycode_at_keymap_location()` / `_raw()`    | Odczyt keycode dla pozycji i warstwy                                                  |
-| `layer_switch_get_layer(keypos_t)`           | Rozwiązanie warstwy efektywnej dla pozycji                                            |
-| `layer_state`, `default_layer_state`         | Stan aktywnych i domyślnych warstw                                                    |
-| `g_led_config.matrix_co[row][col]`, `NO_LED` | Podstawowe mapowanie fizycznej pozycji na LED                                         |
-| `rgb_matrix_map_row_column_to_led()`         | Pełniejsze mapowanie, potencjalnie wiele LED-ów na pozycję; sprawdzić kontrakt bufora |
-| `rgb_matrix_set_color()`                     | Nadpisanie koloru LED-a                                                               |
-| `hsv_to_rgb()`                               | Konwersja do RGB                                                                      |
-| QMK timer API                                | Czas animacji z obsługą przepełnienia licznika                                        |
+## Limitations
 
-Nie wyznaczać LED index jako `row * MATRIX_COLS + col`. Sprawdzać granice pozycji i LED index, ignorować pozycje bez
-LED-ów. Przyjąć QMK jako źródło mapowania sprzętowego, bez tabel specyficznych dla modeli klawiatur.
+- Keymaps changed at run time (Dynamic Keymap, VIA) are not tracked. The keys are looked up again only when the layer
+  state changes.
+- Tap-hold keys and other composite keycodes are matched by their full keycode only.
+- A position token covers one position. A keycode token cannot be given a different keycode list later.
+- All keys of a token share one colour and one phase.
+- Not tested on split keyboards.
 
-### 5.1. Cache i aktualizacja mapowania
+## Tests
 
-Nie przeszukiwać całej keymapy przy każdej klatce tylko po to, aby rozwiązać niezmienione selektory.
+The colour mathematics has a host test that needs only a C compiler and the QMK sources:
 
-- FIXED: rozwiązać przy inicjalizacji/przypisaniu selektora.
-- ACTIVE_LAYER: przeliczyć przy rzeczywistej zmianie aktywnego/default layer state lub zmianie selektora.
-- Zmiana koloru lub fazy animacji nie wymaga ponownego rozwiązywania mapowania.
+```bash
+cd tests
+make test
+```
 
-Możliwe rozwiązanie: cache LED-ów, np. bitmapa rozmiaru wynikającego z `RGB_MATRIX_LED_COUNT`. Przy zmianie warstwy
-invalidacja i przeliczenie w odpowiednim momencie. Pamiętać, że hook zmiany warstwy może być wywołany przed zapisaniem
-ostatecznego globalnego stanu, a kolejne hooki mogą zmienić przekazany stan. Porównanie rzeczywistego stanu warstw z
-poprzednim podczas renderowania jest dopuszczalną, prostą alternatywą. Nie wprowadzać skomplikowanego schedulera ani
-niezmierzonego tuningu.
+The QMK location is taken from `qmk env QMK_HOME`; set `QMK_HOME` to override it.
 
-Runtime remapping przez Dynamic Keymap/VIA nie jest wymaganiem aktualnego userspace. Nie obiecywać jego automatycznej
-obsługi. Jeżeli cache go nie wspiera, wyraźnie opisać ograniczenie; jawna invalidacja przez klienta jest potencjalnym
-rozszerzeniem. Użyć odpowiedniego API introspection zależnie od przyjętej semantyki statycznej/dynamicznej.
+## Related
 
-### 5.2. Wyłączone RGB Matrix
+[LED State Machine](https://github.com/jb-qmk/led_state_machine) applies the same token idea to the physical status
+LEDs of a keyboard. The two modules are independent.
 
-Zachować standardowe zachowanie `RM_TOGG`, suspend i innych mechanizmów wyłączających RGB Matrix. Jeżeli QMK nie
-wywołuje indicators, moduł nie renderuje. Nie włączać RGB automatycznie, nie emulować RM_TOGG flagą, nie podmieniać
-animacji na czarne tło.
+## Acknowledgement
 
-Opcjonalna sygnalizacja fizycznym status LED-em w przypadku wyłączenia RGB należy do userspace, nie do
-`rgb_state_machine`. Nie dodawać zależności od `led_state_machine`. Zachowanie czasu animacji w okresie, gdy RGB Matrix
-jest wyłączone, należy określić; rekomendacja to upływ czasu niezależny od renderowania, bez wznawiania
-przeterminowanych błysków.
+The idea of describing a colour animation as an interpolated HSV palette comes from Pascal Getreuer's
+[PaletteFx](https://getreuer.info/posts/keyboards/palettefx/index.html). Only the idea is shared; this module contains
+none of its code, palettes or API, and does not depend on it.
 
-## 6. Przypadki użycia i granice zakresu
+## License
 
-### Chat Mode
-
-Token dla `KC_ENT`, ACTIVE_LAYER. Gdy `chat_mode_is_active()`, userspace aktywuje zielone wskazanie; gdy tryb jest
-nieaktywny, token jest transparentny. Jeśli na danej warstwie fizyczny Enter ma inną funkcję, token nie powinien go
-nadpisywać. Gdy Enter nadal działa przez transparentność, obowiązuje semantyka efektywnej keymapy.
-
-Dodatkowy błysk przy Shift+Enter jest możliwy przez drugi token i wykrycie zdarzenia w userspace. W aktualnej integracji
-przydatny może być `pre_process_record_user()`, ponieważ zdarzenie może zostać skonsumowane przez inny moduł. Nie
-umieszczać tej logiki w `rgb_state_machine`.
-
-### Drag Lock
-
-Osobny token, np. dla `RA_DRAG_ENT`, z własnym kolorem i stanem. Może wskazywać ten sam fizyczny LED co Chat Mode.
-Nieaktywny token nie kasuje aktywnego. Konkretne keycodes i kolory należą do userspace.
-
-### RGB controls
-
-Na warstwie funkcyjnej userspace przypisuje grupy keycodes według funkcji (effect, hue, brightness, saturation, speed).
-Moduł odnajduje pozycje na bieżącej warstwie i renderuje odpowiednie kolory. Brak tokenu pozostawia naturalną animację;
-nie wygaszać pozostałych klawiszy globalnie.
-
-### Inne możliwości
-
-Sygnalizacja nagrywania dynamic macro lub innych funkcji przez wskazanie odpowiednich keycodes. Wszystkie integracje
-pozostają po stronie klienta; brak hard dependencies na `chat_mode`, `secrets`, `help`, `led_state_machine` i inne
-moduły.
-
-## 7. Projekt API i zasoby — decyzje dla agenta
-
-Przed implementacją przedstawić spójne API, zgodne z konwencją `led_states_*`, ale z własnym namespace `rgb_states_*`
-lub `rgb_state_machine_*` (dokładne nazwy do uzgodnienia).
-
-API powinno obejmować alokację tokenu wraz z binding mode, definiowanie celów, ustawianie koloru/palety i operacje
-widoczności. Rozważyć warianty convenient/default i explicit timing analogiczne do istniejącego modułu. Określić sposób
-zgłaszania wyczerpania pojemności, nieważnych selektorów, pustej palety, nieprawidłowego czasu oraz obsługi NONE. Nie
-wprowadzać cichej częściowej rejestracji bez udokumentowanej semantyki.
-
-Rekomendacja: ograniczona, konfigurowalna pojemność i statyczna alokacja, bez obowiązku korzystania z heap. Nie narzucać
-konkretnych rozmiarów struktur ani limitów na podstawie wcześniejszych ilustracyjnych szacunków.
-
-Baseline aktualnego firmware, przed modułem (K1 V6):
-
-| Parametr             |  Wartość |
-|----------------------|---------:|
-| Nominalny flash      |  256 KiB |
-| Download block size  | 61 092 B |
-| Nominalny SRAM       |   36 KiB |
-| `chCoreGetStatusX()` | 16 856 B |
-
-Ostatnia wartość oznacza wolną pamięć core allocator, nie kompletną miarę wolnego RAM ani stack high-water mark. Nie
-jest wymaganym elementem samego modułu. Nie ma obecnie przesłanek do kompresji palet lub bit-packingu struktur; bitmapa
-do naturalnej reprezentacji zbioru LED-ów to odrębna decyzja.
-
-Zmierz rozmiar i pamięć po implementacji. W razie potrzeby zmierz scan rate/czas renderowania. W README i opisach
-projektu nie deklaruj wydajności, niskiego overheadu ani innych zalet wydajnościowych bez pomiarów.
-
-## 8. Kryteria akceptacji
-
-1. Jeden token adresujący keycode występujący w kilku pozycjach steruje wszystkimi odpowiadającymi LED-ami.
-2. Zakres i jawna kolekcja keycodes dają prawidłowe zbiory LED-ów; pokrywające się selektory nie dublują celów.
-3. FIXED zachowuje fizyczne przypisanie po zmianie warstwy. ACTIVE_LAYER poprawnie zmienia cele przy zmianie warstw,
-   także z `KC_TRNS`, `KC_NO` oraz zmianą default layer.
-4. Zmiana selektora powoduje aktualizację przypisania, jeżeli wspierana jest mutacja selektorów.
-5. Dwa tokeny mogą wskazywać ten sam LED; OFF lub transparentna faza BLINK jednego nie przeszkadza drugiemu. Kolizja
-   dwóch widocznych tokenów jest deterministyczna. Pozostałe LED-y każdego tokenu pozostają niezależne.
-6. Jawny kolor RGB(0,0,0) jest różny od transparentności. Gdy wszystkie tokeny są transparentne, naturalny efekt RGB
-   Matrix pozostaje bez zmian.
-7. FLASH kończy się zgodnie z kontraktem. BLINK nie wymaga blokowania wykonania. Animacja HSV poprawnie obsługuje jeden
-   punkt, wiele punktów, granice okresu, przepełnienie timera i zawijanie Hue.
-8. Token bez dopasowania nie powoduje błędu renderowania. Pozycja bez LED-a, nieprawidłowy indeks i wyczerpanie
-   pojemności są obsłużone zgodnie z API.
-9. RM_TOGG wyłącza RGB i moduł nie próbuje go ponownie włączać. Suspend/wakeup nie powoduje niezamierzonych efektów.
-   Zachowanie po ponownym włączeniu jest udokumentowane.
-10. Moduł kompiluje się i działa samodzielnie z upstream QMK i RGB Matrix, bez pozostałych modułów. Integracja userspace
-    nie wymaga zmian w upstream ani ingerencji w naturalne animacje.
-11. Testy integracyjne na rzeczywistej klawiaturze potwierdzają Chat Mode, Drag Lock, grupy klawiszy funkcyjnych i
-    współpracę z naturalnym efektem RGB. Przykład baterii wystarczy przetestować syntetycznie, bez tworzenia
-    rzeczywistej integracji baterii.
-12. README opisuje API, przykłady, binding, transparentność, arbitraż, ograniczenia i źródło inspiracji. Żadne
-    niezmierzone twierdzenia o wydajności.
-
-## 9. Zalecana kolejność prac
-
-1. Przeczytać aktualne `led_state_machine.h`, implementację i metadata modułu oraz konwencje w organizacji.
-2. Zweryfikować aktualne upstream QMK API i lifecycle hooków Community Modules.
-3. Zaproponować publiczne API i rozstrzygnąć otwarte decyzje semantyczne przed rozbudową implementacji.
-4. Zaimplementować tokeny, selektory, FIXED/ACTIVE_LAYER oraz transparentny renderer ze stałym kolorem.
-5. Dodać czasowe operacje widoczności i generator interpolowanych palet HSV.
-6. Przeprowadzić testy, następnie zintegrować istniejące lokalne proof of concept dla Chat Mode/Drag Lock z userspace.
-7. Przygotować README, zaktualizować `future_plans.md` pomiary (głównie pamięć RAM)
-
-Konwencje: kod i identyfikatory po angielsku, kod bez komentarzy; publiczne kontrakty wyjaśniać w README. Nie dodawać
-abstrakcji ani infrastruktury, dla których nie ma obecnie przypadku użycia. Licencja już jest (BSL-1.0)
-
-## 10. Źródła techniczne i nadrzędność specyfikacji
-
-- https://github.com/jb-qmk/led_state_machine/blob/main/led_state_machine.h
-- https://github.com/jb-qmk/qmk/blob/main/future_plans.md
-- https://docs.qmk.fm/features/community_modules
-- https://docs.qmk.fm/features/rgb_matrix
-- https://github.com/qmk/qmk_firmware/blob/master/quantum/rgb_matrix/rgb_matrix.h
-- https://github.com/qmk/qmk_firmware/blob/master/quantum/keymap_introspection.h
-- https://github.com/qmk/qmk_firmware/blob/master/quantum/action_layer.h
-- https://getreuer.info/posts/keyboards/palettefx/index.html
-
-Aktualnie opublikowany `future_plans.md` zawiera starszą koncepcję `key_lights`, w tym automatyczne wygaszanie
-pozostałych klawiszy. Ta specyfikacja odzwierciedla późniejszą decyzję: nowa nazwa `rgb_state_machine`, token-based API,
-brak niejawnego wygaszania oraz transparentna nakładka.
-
-Nie weryfikowano kompilacji ani nie wykonywano zmian w repozytoriach podczas przygotowywania tej specyfikacji. Dokładne
-sygnatury przyszłego API, rozmiary buforów i zachowanie przypadków oznaczonych jako otwarte wymagają uzgodnienia.
-
-## Ważne
-
-Żadnych commitów ani pushów do repozytorium, tym zajmuje się właściciel
-
-
+Boost Software License 1.0 (`BSL-1.0`).
