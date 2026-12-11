@@ -229,17 +229,29 @@ void rgb_states_off(rgb_states_token_t token) {
     state->lit        = false;
 }
 
+static uint32_t at_least_one_tick(uint32_t duration_ms) {
+    return duration_ms < RGB_STATES_TICK_MS ? RGB_STATES_TICK_MS : duration_ms;
+}
+
 static void start_pulses(rgb_states_token_t token, uint16_t count, uint32_t on_ms, uint32_t off_ms) {
     token_state_t *state = find_token(token);
     if (!state) {
         return;
     }
 
+    if (on_ms == 0) {
+        rgb_states_off(token);
+        return;
+    }
+    if (count == 0) {
+        count = RGB_STATES_MAX_COUNT;
+    }
+
     state->visibility       = VISIBILITY_PULSES;
     state->lit              = true;
-    state->pulses_left      = count > 0 ? count : 1;
-    state->on_ms            = on_ms > 0 ? on_ms : 1;
-    state->off_ms           = off_ms > 0 ? off_ms : 1;
+    state->pulses_left      = count;
+    state->on_ms            = at_least_one_tick(on_ms);
+    state->off_ms           = at_least_one_tick(off_ms);
     state->phase_started_at = timer_read32();
 }
 
