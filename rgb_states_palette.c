@@ -48,6 +48,10 @@ hsv_t rgb_states_palette_sample(const hsv_t *points, uint8_t count, uint16_t pha
         return points[0];
     }
 
+    if (!closed && phase == UINT16_MAX) {
+        return points[count - 1];
+    }
+
     const uint8_t  segments = closed ? count : count - 1;
     const uint32_t position = (uint32_t)phase * segments;
     const uint8_t  index    = position >> 16;

@@ -15,7 +15,7 @@ typedef uint8_t rgb_states_token_t;
 #define RGB_STATES_TOKEN_NONE 0
 
 #define RGB_STATES_MAX_COUNT UINT16_MAX
-#define RGB_STATES_MAX_DURATION_MS UINT32_MAX
+#define RGB_STATES_MAX_DURATION_MS (UINT32_MAX / 2)
 
 typedef struct {
     const hsv_t *points;
@@ -48,7 +48,7 @@ void rgb_states_off(rgb_states_token_t token);
 
 // Timing: a duration or on_ms of 0 turns the token off. A positive duration shorter than RGB_STATES_TICK_MS counts as
 // one tick. off_ms is never 0 in effect: it is at least one tick. The longest duration is RGB_STATES_MAX_DURATION_MS
-// (about 49.7 days). A count of 0 means the largest count, RGB_STATES_MAX_COUNT: the longest blink.
+// (about 25 days). A count of 0 means the largest count, RGB_STATES_MAX_COUNT: the longest blink.
 void rgb_states_flash(rgb_states_token_t token);
 
 void rgb_states_flash_with(rgb_states_token_t token, uint32_t duration_ms);
