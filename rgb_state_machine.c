@@ -21,22 +21,22 @@ typedef enum {
 
 typedef struct {
     const rgb_states_animation_t *animation;
-    const rgb_states_keycodes_t  *keycodes;
-    visibility_t                  visibility;
-    bool                          lit;
-    uint16_t                      pulses_left;
-    uint32_t                      on_ms;
-    uint32_t                      off_ms;
-    uint32_t                      phase_started_at;
-    uint8_t                       leds[LED_BITMAP_BYTES];
+    const rgb_states_keycodes_t *keycodes;
+    visibility_t visibility;
+    bool lit;
+    uint16_t pulses_left;
+    uint32_t on_ms;
+    uint32_t off_ms;
+    uint32_t phase_started_at;
+    uint8_t leds[LED_BITMAP_BYTES];
 } token_state_t;
 
 static token_state_t tokens[RGB_STATES_MAX_TOKENS];
-static uint8_t       token_count;
-static bool          keycode_targets_stale;
+static uint8_t token_count;
+static bool keycode_targets_stale;
 static layer_state_t resolved_layer_state;
 static layer_state_t resolved_default_layer_state;
-static uint32_t      advanced_at;
+static uint32_t advanced_at;
 
 static token_state_t *find_token(rgb_states_token_t token) {
     if (token == RGB_STATES_TOKEN_NONE || token > token_count) {
@@ -58,7 +58,7 @@ static void add_position_leds(token_state_t *state, keypos_t position) {
         return;
     }
 
-    uint8_t       leds[LED_HITS_TO_REMEMBER];
+    uint8_t leds[LED_HITS_TO_REMEMBER];
     const uint8_t count = rgb_matrix_map_row_column_to_led(position.row, position.col, leds);
     for (uint8_t i = 0; i < count; ++i) {
         if (leds[i] < RGB_MATRIX_LED_COUNT) {
@@ -86,7 +86,7 @@ static void resolve_keycode_targets(void) {
     for (uint8_t row = 0; row < MATRIX_ROWS; ++row) {
         for (uint8_t col = 0; col < MATRIX_COLS; ++col) {
             const keypos_t position = {.row = row, .col = col};
-            const uint16_t keycode  = keymap_key_to_keycode(layer_switch_get_layer(position), position);
+            const uint16_t keycode = keymap_key_to_keycode(layer_switch_get_layer(position), position);
             for (uint8_t i = 0; i < token_count; ++i) {
                 if (tokens[i].keycodes && selects_keycode(tokens[i].keycodes, keycode)) {
                     add_position_leds(&tokens[i], position);
@@ -97,12 +97,13 @@ static void resolve_keycode_targets(void) {
 }
 
 static void refresh_keycode_targets(void) {
-    if (!keycode_targets_stale && resolved_layer_state == layer_state && resolved_default_layer_state == default_layer_state) {
+    if (!keycode_targets_stale && resolved_layer_state == layer_state && resolved_default_layer_state ==
+        default_layer_state) {
         return;
     }
 
-    keycode_targets_stale        = false;
-    resolved_layer_state         = layer_state;
+    keycode_targets_stale = false;
+    resolved_layer_state = layer_state;
     resolved_default_layer_state = default_layer_state;
     resolve_keycode_targets();
 }
@@ -140,7 +141,7 @@ static void advance_all(void) {
 
 static hsv_t current_color(const token_state_t *state) {
     const rgb_states_animation_t *animation = state->animation;
-    const uint32_t                elapsed   = TIMER_DIFF_32(advanced_at, state->phase_started_at);
+    const uint32_t elapsed = TIMER_DIFF_32(advanced_at, state->phase_started_at);
 
     if (state->visibility == VISIBILITY_ON) {
         const uint16_t phase = rgb_states_palette_phase_loop(elapsed, animation->period_ms);
@@ -153,9 +154,14 @@ static hsv_t current_color(const token_state_t *state) {
 
 static void render(const token_state_t *state, uint8_t brightness) {
     hsv_t hsv = current_color(state);
-    hsv.v     = rgb_states_palette_scale(hsv.v, brightness);
+    hsv.v = rgb_states_palette_scale(hsv.v, brightness);
 
+#ifdef RGB_STATES_NO_CIE
+    const rgb_t rgb = hsv_to_rgb_nocie(hsv);
+#else
     const rgb_t rgb = hsv_to_rgb(hsv);
+#endif
+
     for (uint8_t led = 0; led < RGB_MATRIX_LED_COUNT; ++led) {
         if (has_led(state, led)) {
             rgb_matrix_set_color(led, rgb.r, rgb.g, rgb.b);
@@ -169,11 +175,12 @@ static token_state_t *allocate(const rgb_states_animation_t *animation) {
     }
 
     token_state_t *state = &tokens[token_count++];
-    state->animation     = animation;
+    state->animation = animation;
     return state;
 }
 
-rgb_states_token_t rgb_states_allocate_keycodes(const rgb_states_keycodes_t *keycodes, const rgb_states_animation_t *animation) {
+rgb_states_token_t rgb_states_allocate_keycodes(const rgb_states_keycodes_t *keycodes,
+                                                const rgb_states_animation_t *animation) {
     if (!keycodes || !keycodes->keycodes || keycodes->count == 0) {
         return RGB_STATES_TOKEN_NONE;
     }
@@ -183,7 +190,7 @@ rgb_states_token_t rgb_states_allocate_keycodes(const rgb_states_keycodes_t *key
         return RGB_STATES_TOKEN_NONE;
     }
 
-    state->keycodes       = keycodes;
+    state->keycodes = keycodes;
     keycode_targets_stale = true;
     return token_count;
 }
@@ -214,8 +221,8 @@ void rgb_states_on(rgb_states_token_t token) {
         return;
     }
 
-    state->visibility       = VISIBILITY_ON;
-    state->lit              = true;
+    state->visibility = VISIBILITY_ON;
+    state->lit = true;
     state->phase_started_at = timer_read32();
 }
 
@@ -226,7 +233,7 @@ void rgb_states_off(rgb_states_token_t token) {
     }
 
     state->visibility = VISIBILITY_OFF;
-    state->lit        = false;
+    state->lit = false;
 }
 
 static uint32_t at_least_one_tick(uint32_t duration_ms) {
@@ -247,11 +254,11 @@ static void start_pulses(rgb_states_token_t token, uint16_t count, uint32_t on_m
         count = RGB_STATES_MAX_COUNT;
     }
 
-    state->visibility       = VISIBILITY_PULSES;
-    state->lit              = true;
-    state->pulses_left      = count;
-    state->on_ms            = at_least_one_tick(on_ms);
-    state->off_ms           = at_least_one_tick(off_ms);
+    state->visibility = VISIBILITY_PULSES;
+    state->lit = true;
+    state->pulses_left = count;
+    state->on_ms = at_least_one_tick(on_ms);
+    state->off_ms = at_least_one_tick(off_ms);
     state->phase_started_at = timer_read32();
 }
 

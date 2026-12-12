@@ -206,7 +206,8 @@ All durations are in milliseconds.
 - `rgb_states_on()` on a token that is already on changes nothing, so it is safe to call it repeatedly while a state
   lasts; the animation keeps running.
 - Flash and blink always start from the beginning, also when called during a flash or blink.
-- A `count` of 0 means the largest count, 65535: the longest blink. A duration of 0 turns the token off. A positive duration shorter than one tick counts as one tick.
+- A `count` of 0 means the largest count, 65535: the longest blink. A duration of 0 turns the token off. A positive
+  duration shorter than one tick counts as one tick.
 - There is no endless blink. Blinking is designed as a reaction to an event; use `rgb_states_on()` with a looping
   animation for a state that lasts.
 - `rgb_states_set_position()` does nothing on a keycode token. A position outside the matrix, or a key without an LED,
@@ -386,6 +387,67 @@ grew by about 1.5 KiB with the module and two indications in use.
 - A position token covers one position. A keycode token cannot be given a different keycode list later.
 - All keys of a token share one colour and one phase.
 - Not tested on split keyboards.
+
+## Animation palettes
+
+### Dobór palet kolorystycznych
+
+*English version below*
+
+Widoczność poszczególnych kolorów i wyrazistość przejść kolorystycznych to dwie niezależne właściwości.
+
+- Zielony, cyan i biały zapewniają najlepszą widoczność statyczną.
+- Czerwony jest silnie uzależniony od oświetlenia otoczenia.
+- Niebieski jest słabo widoczny, ale dzięki temu stanowi użyteczny kontrast w animacjach.
+- Żółty i zielony oraz cyan i biały są zbyt podobne, aby tworzyć wyraźne przejścia.
+- Zmiana nasycenia może być dobrze widoczna nawet przy niemal stałej postrzeganej jasności.
+- Pominięcie korekcji CIE1931 (`hsv_to_rgb_nocie()`) zwiększa użyteczny zakres jasności.
+
+Najbardziej użyteczne animacje:
+
+| Przebieg                    | Wyrazistość (0–4) |
+|-----------------------------|------------------:|
+| Red – Cyan                  |                 4 |
+| Yellow – Red                |                 3 |
+| Green – Blue                |                 3 |
+| Blue – White                |                 3 |
+| Red – White                 |                 2 |
+| Green – White               |                 2 |
+| Blue – Magenta              |                 2 |
+| Green – variable brightness |                 2 |
+
+Przejście Green – White jest szczególnie interesujące ze względu na niemal stałą postrzeganą jasność przy zmieniającej
+się barwie. Nadaje się do sygnalizowania długotrwałych stanów.
+
+### Colour palette selection
+
+The author conducted an informal and highly individual assessment of colour perception using light-attenuating ceramic
+keycaps.
+
+Static colour visibility and the distinctiveness of colour transitions are two independent properties.
+
+- Green, cyan and white provide the best static visibility.
+- Red visibility is strongly affected by ambient lighting.
+- Blue has poor static visibility but provides useful contrast in animations.
+- Yellow and green, as well as cyan and white, are too similar to produce distinctive transitions.
+- Saturation changes can be clearly visible even with nearly constant perceived brightness.
+- Bypassing CIE1931 correction (`hsv_to_rgb_nocie()`) increases the usable brightness range.
+
+The most useful animations:
+
+| Transition                  | Distinctiveness (0–4) |
+|-----------------------------|----------------------:|
+| Red – Cyan                  |                     4 |
+| Yellow – Red                |                     3 |
+| Green – Blue                |                     3 |
+| Blue – White                |                     3 |
+| Red – White                 |                     2 |
+| Green – White               |                     2 |
+| Blue – Magenta              |                     2 |
+| Green – variable brightness |                     2 |
+
+The Green – White transition is particularly interesting because its perceived brightness remains nearly constant while
+its colour changes, making it suitable for persistent state indications.
 
 ## Tests
 
