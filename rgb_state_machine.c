@@ -239,11 +239,11 @@ void rgb_states_off(rgb_states_token_t token) {
 }
 
 static uint32_t at_least_one_tick_not_too_long(uint32_t duration_ms) {
-    return (duration > RGB_STATES_MAX_DURATION_MS ? RGB_STATES_MAX_DURATION_MS : duration) < RGB_STATES_TICK_MS
+    return (duration_ms > RGB_STATES_MAX_DURATION_MS ? RGB_STATES_MAX_DURATION_MS : duration_ms) < RGB_STATES_TICK_MS
                ? RGB_STATES_TICK_MS
-               : duration > RGB_STATES_MAX_DURATION_MS
+               : duration_ms > RGB_STATES_MAX_DURATION_MS
                      ? RGB_STATES_MAX_DURATION_MS
-                     : duration;
+                     : duration_ms;
 }
 
 static void start_pulses(rgb_states_token_t token, uint16_t count, uint32_t on_ms, uint32_t off_ms) {

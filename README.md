@@ -369,13 +369,14 @@ calling the remaining modules as soon as the indicator hook of one module return
 
 ## Configuration
 
-| Option                            | Default | Meaning                                              |
-|-----------------------------------|---------|------------------------------------------------------|
-| `RGB_STATES_MAX_TOKENS`           | 16      | Maximum number of tokens                             |
-| `RGB_STATES_TICK_MS`              | 20      | How often timed tokens advance when nothing is drawn |
-| `RGB_STATES_DEFAULT_FLASH_MS`     | 120     | Duration of `rgb_states_flash()`                     |
-| `RGB_STATES_DEFAULT_BLINK_ON_MS`  | 80      | Lit phase of `rgb_states_blink()`                    |
-| `RGB_STATES_DEFAULT_BLINK_OFF_MS` | 120     | Transparent phase of `rgb_states_blink()`            |
+| Option                            | Default   | Meaning                                                                                                                                              |
+|-----------------------------------|-----------|------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `RGB_STATES_MAX_TOKENS`           | 16        | Maximum number of tokens                                                                                                                             |
+| `RGB_STATES_TICK_MS`              | 20        | How often timed tokens advance when nothing is drawn                                                                                                 |
+| `RGB_STATES_DEFAULT_FLASH_MS`     | 120       | Duration of `rgb_states_flash()`                                                                                                                     |
+| `RGB_STATES_DEFAULT_BLINK_ON_MS`  | 80        | Lit phase of `rgb_states_blink()`                                                                                                                    |
+| `RGB_STATES_DEFAULT_BLINK_OFF_MS` | 120       | Transparent phase of `rgb_states_blink()`                                                                                                            |
+| `RGB_STATES_NO_CIE`               | Undefined | Bypass CIE1931 brightness correction during HSV-to-RGB conversion. This may improve visibility with light-attenuating keycaps, such as ceramic ones. |
 
 Tokens are allocated statically; the module does not use the heap. Each token stores one bit per LED of the keyboard
 plus its state. Measured on a Keychron K1 Version 6 (87 LEDs, ARM): 36 bytes of RAM per token, and the firmware image
@@ -453,6 +454,19 @@ Najbardziej użyteczne animacje:
 
 Przejście Green – White jest szczególnie interesujące ze względu na niemal stałą postrzeganą jasność przy zmieniającej
 się barwie. Nadaje się do sygnalizowania długotrwałych stanów.
+
+### palettes usage
+
+The supplied palettes can be used directly by including the optional header
+and specifying the animation name and period in milliseconds:
+
+```c
+#include "palettes/cerakey_palettes.h"
+
+CERAKEY_GREEN_BLUE(layer_lock_color, 4000);
+```
+
+The resulting animation can be used like any other animation defined with `RGB_STATES_ANIMATION`.
 
 ## Tests
 
