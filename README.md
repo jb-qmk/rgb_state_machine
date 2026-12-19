@@ -10,15 +10,15 @@ layer, blink while a macro is being recorded, and briefly flash on a keypress. E
 independently of the others. When an indication ends, the remaining indications continue with their own states and
 animations.
 
-**The four features do not need to turn each other's tokens off, save previous colours, restore them, or restart their
+**The four features do not need to turn each other's tokens off, save previous colors, restore them, or restart their
 animations. Each feature manages only its own state** (see timelines below)
 
-**And on top of that, each indication can have its own colour animation**
+**And on top of that, each indication can have its own color animation**
 
 ---
 
 A token can control one key or an entire functional group. Several tokens can share any of those keys. Wherever no
-visible token supplies a colour, the normal RGB Matrix effect remains visible.
+visible token supplies a color, the normal RGB Matrix effect remains visible.
 
 ![Four independent state machines sharing KC_ENTER](doc/shared-key.svg)
 
@@ -26,12 +26,12 @@ visible token supplies a colour, the normal RGB Matrix effect remains visible.
 
 - **Independent indications** — several tokens may share a key without knowing about each other.
 - **Token-based API** — allocate an indication once, control it whenever needed.
-- **Transparent overlay** — an indication that is off draws nothing. Black is a colour; off is not black.
+- **Transparent overlay** — an indication that is off draws nothing. Black is a color; off is not black.
 - **Keys selected by keycode** — the module finds every key that currently produces the keycode, on the layers that
   are active right now, and follows layer changes.
 - **Keys selected by position** — for indications tied to a physical key, such as a battery gauge or "the key I just
   pressed".
-- **Colour animations** — a list of HSV points, interpolated over time: constant colours, fades, pulses, hue sweeps.
+- **Color animations** — a list of HSV points, interpolated over time: constant colors, fades, pulses, hue sweeps.
 - **Follows the keyboard brightness** — indications dim and brighten together with the backlight.
 - **No hardware knowledge** — positions and LEDs come from QMK; the module works with any RGB Matrix keyboard.
 
@@ -54,25 +54,25 @@ visible token supplies a colour, the normal RGB Matrix effect remains visible.
 Every token is an independent state machine with two orthogonal parts:
 
 - **visibility** decides *whether* the token draws: steadily, for one flash, for a number of blinks, or not at all;
-- the **animation** decides *which colour* it draws while it is visible.
+- the **animation** decides *which color* it draws while it is visible.
 
 On every RGB Matrix frame the module draws the visible tokens over the frame the effect has just rendered. A token that
 is off, or in the transparent phase of a blink, does not touch its keys at all.
 
 ### Transparency
 
-At any moment a token either provides a colour or provides nothing.
+At any moment a token either provides a color or provides nothing.
 
-`(0, 0, 0)` is a valid colour: a visible token whose animation reaches V = 0 paints its keys black. A token that is off
+`(0, 0, 0)` is a valid color: a visible token whose animation reaches V = 0 paints its keys black. A token that is off
 paints nothing, and its keys show the RGB Matrix effect, or another token.
 
-The module never clears the background and never restores colours itself.
+The module never clears the background and never restores colors itself.
 
 ### Several tokens on one key
 
 Tokens and keys are many-to-many: one token may cover many keys, and one key may be covered by many tokens.
 
-When several visible tokens cover the same key, **the token allocated last wins**. Colours are not mixed. The decision
+When several visible tokens cover the same key, **the token allocated last wins**. Colors are not mixed. The decision
 is made per key, so a token that loses one key keeps all its other keys.
 
 | Token A (allocated first) | Token B (allocated later) | The shared key shows |
@@ -92,7 +92,7 @@ Consider four tokens, allocated in this order:
 - **Chat mode:** green while chat mode is active, selecting `KC_ENTER` by keycode.
 - **as mouse button:** red on the same physical key while another layer assigns it a mouse-button function.
 - **Macro recording:** orange pulses on the physical key while recording a macro.
-- **Keypress:** short grey flashes, using a position token to indicate a pressed key.
+- **Keypress:** short gray flashes, using a position token to indicate a pressed key.
 
 ![Timeline of four independent indications sharing KC_ENTER](doc/shared-key-timeline.svg)
 
@@ -105,10 +105,10 @@ When a flash ends, the key shows whichever other indication is applicable at tha
 indication ends, the mouse-button indication continues. Returning to the original layer reveals the still-active chat
 mode indication without restarting it. Only when no token draws on this key does the normal RGB Matrix effect take over.
 
-The four features do not need to turn each other's tokens off, save previous colours, restore them, or restart their
+The four features do not need to turn each other's tokens off, save previous colors, restore them, or restart their
 animations. Each feature manages only its own state.
 
-And on top of that, each indication can have its own colour animation.
+And on top of that, each indication can have its own color animation.
 
 ## Installation
 
@@ -130,11 +130,11 @@ Enable it in `keyboard.json`, `info.json` or `keymap.json`:
 }
 ```
 
-There is nothing to initialise. Allocate tokens, for example in `keyboard_post_init_user()`, and start using them.
+There is nothing to initialize. Allocate tokens, for example in `keyboard_post_init_user()`, and start using them.
 
 ## Usage
 
-### Step 1: Describe the colour
+### Step 1: Describe the color
 
 An animation is a list of HSV points and a period:
 
@@ -249,7 +249,7 @@ A position token covers one key at a time, so pressing the next key ends the fla
 
 ### Example: a battery level indicator
 
-One way to display a battery level is a four-key gauge. Allocate four position tokens with individual colours: red,
+One way to display a battery level is a four-key gauge. Allocate four position tokens with individual colors: red,
 orange, cyan and green. Turn on the first *n* tokens according to the battery level, and leave the rest transparent.
 The positions below are examples; choose the appropriate physical keys for your keyboard.
 
@@ -306,8 +306,8 @@ change of layers is visible from the next frame.
 
 ## Animations
 
-An animation is one or more HSV points. H, S and V are interpolated linearly between neighbouring points, all three at
-once, and the points are spread evenly in time. All keys of a token show the same colour at the same moment.
+An animation is one or more HSV points. H, S and V are interpolated linearly between neighboring points, all three at
+once, and the points are spread evenly in time. All keys of a token show the same color at the same moment.
 
 How the list is played depends on the operation:
 
@@ -316,7 +316,7 @@ How the list is played depends on the operation:
 | flash and blink | Every lit phase plays the list once, from the first point to the last, stretched over the phase. |
 | on              | The list loops. One loop takes `period_ms` and closes from the last point back to the first.     |
 
-`period_ms` is used by `rgb_states_on()` only. With a single point the colour is constant and the period does not
+`period_ms` is used by `rgb_states_on()` only. With a single point the color is constant and the period does not
 matter. With several points and a period of 0, `rgb_states_on()` shows the first point.
 
 ```c
@@ -343,7 +343,7 @@ Timing is as fine as the RGB Matrix frame rate. Very short phases show only a fr
 
 ### Brightness
 
-The V of every colour is scaled by the current RGB Matrix brightness. Indications therefore dim together with the
+The V of every color is scaled by the current RGB Matrix brightness. Indications therefore dim together with the
 backlight, disappear when the brightness is 0 and come back with it, and never exceed the brightness limit of the
 keyboard. Modules that dim the keyboard when it is idle dim the indications too.
 
@@ -388,7 +388,7 @@ grew by about 1.5 KiB with the module and two indications in use.
   state changes.
 - Tap-hold keys and other composite keycodes are matched by their full keycode only.
 - A position token covers one position. A keycode token cannot be given a different keycode list later.
-- All keys of a token share one colour and one phase.
+- All keys of a token share one color and one phase.
 - Not tested on split keyboards.
 
 ## Animation palettes
@@ -396,14 +396,14 @@ grew by about 1.5 KiB with the module and two indications in use.
 If visibility of HSV with low values is poor - consider using `#define RGB_STATES_NO_CIE` - it increases the usable
 brightness range.
 
-### Colour palette selection
+### Color palette selection
 
-The author conducted an informal and highly individual assessment of colour perception using light-attenuating ceramic
+The author conducted an informal and highly individual assessment of color perception using light-attenuating ceramic
 keycaps.
 
 You will find results in `palettes/cerakey_palettes.h`. Probably can be useful with generic keycaps too.
 
-Static colour visibility and the distinctiveness of colour transitions are two independent properties.
+Static color visibility and the distinctiveness of color transitions are two independent properties.
 
 - Green, cyan and white provide the best static visibility.
 - Red visibility is strongly affected by ambient lighting.
@@ -426,7 +426,7 @@ The most useful animations:
 | Green – variable brightness |                     2 |
 
 The Green – White transition is particularly interesting because its perceived brightness remains nearly constant while
-its colour changes, making it suitable for persistent state indications.
+its color changes, making it suitable for persistent state indications.
 
 ### Colour palette selection (PL)
 
@@ -470,7 +470,7 @@ The resulting animation can be used like any other animation defined with `RGB_S
 
 ## Tests
 
-The colour mathematics has a host test that needs only a C compiler and the QMK sources:
+The color mathematics has a host test that needs only a C compiler and the QMK sources:
 
 ```bash
 cd tests
@@ -486,7 +486,7 @@ LEDs of a keyboard. The two modules are independent.
 
 ## Acknowledgement
 
-The idea of describing a colour animation as an interpolated HSV palette comes from Pascal Getreuer's
+The idea of describing a color animation as an interpolated HSV palette comes from Pascal Getreuer's
 [PaletteFx](https://getreuer.info/posts/keyboards/palettefx/index.html). Only the idea is shared; this module contains
 none of its code, palettes or API, and does not depend on it.
 

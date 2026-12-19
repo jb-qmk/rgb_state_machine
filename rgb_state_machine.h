@@ -1,6 +1,5 @@
 #pragma once
 
-#include <stdbool.h>
 #include <stdint.h>
 #include "color.h"
 #include "keyboard.h"
@@ -18,14 +17,14 @@ typedef uint8_t rgb_states_token_t;
 #define RGB_STATES_MAX_DURATION_MS (UINT32_MAX / 2)
 
 typedef struct {
-    const hsv_t *points;
-    uint8_t      count;
-    uint16_t     period_ms;
+    const hsv_t* points;
+    uint8_t count;
+    uint16_t period_ms;
 } rgb_states_animation_t;
 
 typedef struct {
-    const uint16_t *keycodes;
-    uint8_t         count;
+    const uint16_t* keycodes;
+    uint8_t count;
 } rgb_states_keycodes_t;
 
 #define RGB_STATES_ANIMATION(name, period_ms, ...)      \
@@ -36,9 +35,9 @@ typedef struct {
     static const uint16_t name##_keycodes[] = {__VA_ARGS__}; \
     static const rgb_states_keycodes_t name = {name##_keycodes, ARRAY_SIZE(name##_keycodes)}
 
-rgb_states_token_t rgb_states_allocate_keycodes(const rgb_states_keycodes_t *keycodes, const rgb_states_animation_t *animation);
+rgb_states_token_t rgb_states_allocate_keycodes(const rgb_states_keycodes_t* keycodes, const rgb_states_animation_t* animation);
 
-rgb_states_token_t rgb_states_allocate_position(keypos_t position, const rgb_states_animation_t *animation);
+rgb_states_token_t rgb_states_allocate_position(keypos_t position, const rgb_states_animation_t* animation);
 
 void rgb_states_set_position(rgb_states_token_t token, keypos_t position);
 

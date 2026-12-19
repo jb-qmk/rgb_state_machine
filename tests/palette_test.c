@@ -4,25 +4,24 @@
 
 static int failures;
 
-#define EXPECT_EQ(actual, expected)                                                                          \
-    do {                                                                                                     \
-        const long actual_value   = (actual);                                                                \
-        const long expected_value = (expected);                                                              \
-        if (actual_value != expected_value) {                                                                \
+#define EXPECT_EQ(actual, expected)                                                                               \
+    do {                                                                                                          \
+        const long actual_value = (actual);                                                                       \
+        const long expected_value = (expected);                                                                   \
+        if (actual_value != expected_value) {                                                                     \
             printf("%s:%d: %s = %ld, expected %ld\n", __FILE__, __LINE__, #actual, actual_value, expected_value); \
-            ++failures;                                                                                      \
-        }                                                                                                    \
+            ++failures;                                                                                           \
+        }                                                                                                         \
     } while (0)
 
-#define EXPECT_NEAR(actual, expected, tolerance)                                                              \
-    do {                                                                                                      \
-        const long actual_value   = (actual);                                                                 \
-        const long expected_value = (expected);                                                               \
-        if (labs(actual_value - expected_value) > (tolerance)) {                                              \
-            printf("%s:%d: %s = %ld, expected %ld +/- %d\n", __FILE__, __LINE__, #actual, actual_value, expected_value, \
-                   (tolerance));                                                                              \
-            ++failures;                                                                                       \
-        }                                                                                                     \
+#define EXPECT_NEAR(actual, expected, tolerance)                                                                                      \
+    do {                                                                                                                              \
+        const long actual_value = (actual);                                                                                           \
+        const long expected_value = (expected);                                                                                       \
+        if (labs(actual_value - expected_value) > (tolerance)) {                                                                      \
+            printf("%s:%d: %s = %ld, expected %ld +/- %d\n", __FILE__, __LINE__, #actual, actual_value, expected_value, (tolerance)); \
+            ++failures;                                                                                                               \
+        }                                                                                                                             \
     } while (0)
 
 #define EXPECT_HSV(actual, expected_h, expected_s, expected_v) \
@@ -42,7 +41,7 @@ static void test_single_point(void) {
 }
 
 static void test_open_traversal(void) {
-    static const hsv_t two[]   = {{0, 255, 255}, {0, 55, 0}};
+    static const hsv_t two[] = {{0, 255, 255}, {0, 55, 0}};
     static const hsv_t three[] = {{0, 0, 0}, {40, 100, 200}, {80, 200, 100}};
 
     EXPECT_HSV(rgb_states_palette_sample(two, 2, 0, false), 0, 255, 255);
@@ -58,7 +57,7 @@ static void test_open_traversal(void) {
 }
 
 static void test_closed_loop(void) {
-    static const hsv_t two[]   = {{0, 255, 0}, {0, 255, 200}};
+    static const hsv_t two[] = {{0, 255, 0}, {0, 255, 200}};
     static const hsv_t three[] = {{0, 255, 255}, {85, 255, 255}, {170, 255, 255}};
 
     EXPECT_HSV(rgb_states_palette_sample(two, 2, 0, true), 0, 255, 0);
@@ -73,11 +72,11 @@ static void test_closed_loop(void) {
 }
 
 static void test_hue_wrapping(void) {
-    static const hsv_t up_through_zero[]   = {{250, 255, 255}, {10, 255, 255}};
+    static const hsv_t up_through_zero[] = {{250, 255, 255}, {10, 255, 255}};
     static const hsv_t down_through_zero[] = {{10, 255, 255}, {250, 255, 255}};
-    static const hsv_t opposite_from_0[]   = {{0, 255, 255}, {128, 255, 255}};
+    static const hsv_t opposite_from_0[] = {{0, 255, 255}, {128, 255, 255}};
     static const hsv_t opposite_from_128[] = {{128, 255, 255}, {0, 255, 255}};
-    static const hsv_t longer_way_down[]   = {{0, 255, 255}, {129, 255, 255}};
+    static const hsv_t longer_way_down[] = {{0, 255, 255}, {129, 255, 255}};
 
     EXPECT_EQ(rgb_states_palette_sample(up_through_zero, 2, 0x8000, false).h, 2);
     EXPECT_EQ(rgb_states_palette_sample(up_through_zero, 2, 0x4000, false).h, 254);
