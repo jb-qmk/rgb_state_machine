@@ -77,7 +77,10 @@ static void resolve_keycode_targets(void) {
 
     for (uint8_t row = 0; row < MATRIX_ROWS; ++row) {
         for (uint8_t col = 0; col < MATRIX_COLS; ++col) {
-            const keypos_t position = {.row = row, .col = col};
+            const keypos_t position = {
+                .row = row,
+                .col = col,
+            };
             const uint16_t keycode = keymap_key_to_keycode(layer_switch_get_layer(position), position);
             for (uint8_t i = 0; i < token_count; ++i)
                 if (tokens[i].keycodes && selects_keycode(tokens[i].keycodes, keycode))
