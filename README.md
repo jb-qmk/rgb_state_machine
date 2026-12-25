@@ -29,7 +29,7 @@ visible token supplies a color, the normal RGB Matrix effect remains visible.
 - **Transparent overlay** — an indication that is off draws nothing. Black is a color; off is not black.
 - **Keys selected by keycode** — the module finds every key that currently produces the keycode, on the layers that
   are active right now, and follows layer changes.
-- **Keys selected by position** — for indications tied to a physical key, such as a battery gauge or "the key I just
+- **Keys selected by position** — for indications tied to a physical key, such as a battery gauge or "the key that was just
   pressed".
 - **Color animations** — a list of HSV points, interpolated over time: constant colors, fades, pulses, hue sweeps.
 - **Follows the keyboard brightness** — indications dim and brighten together with the backlight.
