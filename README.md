@@ -380,7 +380,7 @@ calling the remaining modules as soon as the indicator hook of one module return
 
 Tokens are allocated statically; the module does not use the heap. Each token stores one bit per LED of the keyboard
 plus its state. Measured on a Keychron K1 Version 6 (87 LEDs, ARM): 36 bytes of RAM per token, and the firmware image
-grew by about 1.5 KiB with the module and two indications in use.
+grew by about 1.5 kB with the module and two indications in use.
 
 ## Limitations
 
